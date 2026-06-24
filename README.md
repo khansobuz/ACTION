@@ -20,7 +20,8 @@ These components allow stable adaptation without retraining or source data acces
 
 ### Framework Overview
  
- ![Uploading Qualtative_TTA.jpg…]()
+<img width="3212" height="1404" alt="Main_f" src="https://github.com/user-attachments/assets/209cbfeb-bd54-4676-b2c3-e9f6c3a895b9" />
+
 
  
 # ACTION: Test-Time Video Anomaly Detection
