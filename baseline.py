@@ -1,26 +1,4 @@
-"""
-baseline.py
-===========
-Test-Time Adaptation (TTA) baselines for Video Anomaly Detection.
 
-Implements six TTA algorithms as baselines, all evaluated against the same
-VAD task defined in TTA1.py:
-
-  1. TENT   — entropy minimisation over BN affine params (Wang et al., 2021)
-  2. EATA   — efficient anti-forgetting TTA with sample weighting (Niu et al., 2022)
-  3. CoTTA  — continual TTA with stochastic restore + augmentation (Wang et al., 2022)
-  4. SAR    — sharpness-aware, reliable-sample filtering TTA (Niu et al., 2023)
-  5. READ   — reliable entropy-based adaptation (Sun et al., 2023)
-  6. SUMA   — selective update memory-augmented TTA (Xiao et al., 2023)
-
-Usage
------
-    python baseline.py
-
-The script imports VAD_Model, MIL, Normal_Loader, Anomaly_Loader and the
-test_abnormal evaluation loop directly from TTA1.py so all baselines are
-evaluated under the exact same data and metric protocol.
-"""
 
 import copy
 import math
