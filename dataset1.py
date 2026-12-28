@@ -5,6 +5,7 @@ import os
 import random
 from scipy.ndimage import rotate
 
+
 class Normal_Loader(Dataset):
     """
     is_train = 1 <- train, 0 <- test
