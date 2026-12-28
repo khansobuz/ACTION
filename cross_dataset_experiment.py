@@ -1,11 +1,4 @@
-"""
-Cross-dataset test, 6 directions: UCF-Crime | ShanghaiTech | XD-Violence
-Source: train VAD_Model on source train videos (MIL + reconstruction).
-Target: AnoTTA on the test stream. No target labels are used for training.
 
-    python cross_dataset_anotta.py --exp all
-    python cross_dataset_anotta.py --exp ucf2sht
-"""
 import argparse, copy, importlib.util, itertools, os, sys, traceback
 import numpy as np
 import torch
