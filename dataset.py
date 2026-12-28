@@ -3,7 +3,6 @@ from torch.utils.data import Dataset
 import numpy as np
 import os
 import random
-
 class Normal_Loader(Dataset):
     """
     is_train = 1 <- train, 0 <- test
