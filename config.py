@@ -1,13 +1,14 @@
- 
+"""All paths and settings. Change lines here to test ideas."""
+import os
 
-# ---------------- data paths ----------------
-# UCF paths are inside your dataset1.py
-SHT_DIR = r'C:\Users\khanm\Desktop\lab_project\DMN\data'
-SHT_FEATURES = SHT_DIR + r'\features'
-XD_PATH = 'C:/Users/khanm/Desktop/lab_project/DMN/xd_vio/'
+# ---------------- data paths (change to your folders) ----------------
+# UCF paths are set inside dataset1.py
+SHT_DIR = os.path.join('data', 'shanghaitech')      
+SHT_FEATURES = os.path.join(SHT_DIR, 'features')   
+XD_PATH = os.path.join('data', 'xd', '')           
 
 FEATURE_DIM = {'ucf': 2048, 'sht': 1024, 'xd': 1024}   # UCF = RGB + flow
-CROSS_DIM = 1024        # common size for cross-domain (UCF: first 1024 = RGB)
+CROSS_DIM = 1024       
 
 CFG = dict(
     seed=42,
@@ -29,5 +30,5 @@ CFG = dict(
     num_prototypes=64,  # K
     mu=0.99, rho_a=0.9, top_k=5, delta=1.0,
     # total loss
-    lambda_t=0.1, lambda_m=0.1, lambda_p=0.5,
+    lambda_t=0.01, lambda_m=0.01, lambda_p=0.05,
 )
