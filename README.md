@@ -1,4 +1,4 @@
-# ACTION: Towards Test-Time Video Anomaly Detection via Anomaly-Aware and Temporally Consistent Adaptation
+# ACTION: Towards Test-Time Adaptation for Video Anomaly Detection
 
 ## 📌 Overview
 ACTION is a test-time adaptation framework for Video Anomaly Detection (VAD). It addresses distribution shifts in real-world videos (lighting, viewpoint changes, scene dynamics) while preventing corruption from unlabeled anomalies during adaptation.
