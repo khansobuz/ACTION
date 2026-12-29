@@ -1,4 +1,4 @@
-"""All paths and settings. Change lines here to test ideas."""
+
 import os
 
 # ---------------- data paths (change to your folders) ----------------
