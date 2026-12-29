@@ -32,14 +32,53 @@ It handles real-world distribution shifts (lighting, viewpoint, scene changes) u
 
 ---
 
+# ACTION: Anomaly-Aware Test-Time Adaptation
+
+Test-time adaptation for video anomaly detection on UCF-Crime (UCF),
+ShanghaiTech (ST) and XD-Violence (XD), using pre-extracted I3D features.
+
 ## 📁 Project Files
 
-This repository contains the following main modules:
+ 
 
-- **ST_TTA.py** → Test-Time Adaptation for ShanghaiTech (ST) dataset  
-- **TTA_XD.py** → Test-Time Adaptation for XD-Violence dataset  
-- **UCF_TTA.py** → Test-Time Adaptation for UCF-Crime dataset  
-- **cross_dataset_6_groups.py** → Cross-dataset evaluation (6 transfer settings)
+| File | Description |
+|---|---|
+| `action.py` | The method: AnomalyGate, TemporalAnchor, Scene-Adaptive Normal Memory |
+| `config.py` | Data paths and parameters |
+| `data_loader.py` | Loader for UCF, ST and XD |
+| `run_dataset.py` | Training and test-time adaptation on one dataset |
+| `run_cross.py` | Cross-dataset evaluation (6 transfer settings) |
+| `anomaly_gate.py` | Frame score, threshold and step size |
+| `temporal_anchor.py` | Three temporal losses |
+| `normal_memory.py` | Normal and anomaly memory |
+| `run_anotta.py` | training and testing |
+| `dataset1.py`, `dataset_xd.py` | UCF and XD feature loaders for initial one |
+
+## ⚙️ Setup
+
+```bash
+pip install -r requirements.txt
+```
+
+Set the data paths in `config.py` (ST, XD) and `dataset1.py` (UCF).
+
+## 🚀 Run
+
+```bash
+python run_dataset.py --data ucf    # or: sht, xd, all
+python run_cross.py --exp all       # or: ucf2sht, sht2ucf, ucf2xd, xd2ucf, sht2xd, xd2sht
+```
+
+## 🔧 Settings
+
+Adam optimizer, learning rate 1e-4, batch size 32, 50 epochs.
+The I3D backbone stays fixed during test-time adaptation.
+Other parameters are listed in `config.py`. BUt make change the parametres based on our paper.
+
+## 🧪 More Experiments
+
+More experiments are in the
+[Extra_experiment](https://github.com/khansobuz/ACTION/tree/main/Extra_experiment) folder.
 
 
 ## 🔁 Cross-Dataset Evaluation
