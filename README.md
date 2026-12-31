@@ -73,7 +73,9 @@ python run_cross.py --exp all       # or: ucf2sht, sht2ucf, ucf2xd, xd2ucf, sht2
 
 Adam optimizer, learning rate 1e-4, batch size 32, 50 epochs.
 The I3D backbone stays fixed during test-time adaptation.
-Other parameters are listed in `config.py`. BUt make change the parametres based on our paper.
+All experimental configurations and hyperparameters are
+provided in `config.py` and follow the settings reported
+in the paper.
 
 ## 🧪 More Experiments
 
@@ -116,3 +118,11 @@ https://openaccess.thecvf.com/content_cvpr_2018/html/Liu_Future_Frame_Prediction
 git clone https://github.com/khansobuz/ACTION.git
 cd ACTION
 pip install -r requirements.txt
+
+
+## 📧 Contact
+
+For questions, technical support, or further information about the implementation, please contact:
+
+**Md Sabuj Khan**  
+Email: khansobuz203@gmail.com
