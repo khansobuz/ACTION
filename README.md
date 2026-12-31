@@ -124,5 +124,5 @@ pip install -r requirements.txt
 
 For questions, technical support, or further information about the implementation, please contact:
 
-**Md Sabuj Khan**  
+Md Sabuj Khan  
 Email: khansobuz203@gmail.com
