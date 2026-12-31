@@ -1,5 +1,4 @@
- 
-import itertools
+
 import os
 
 import numpy as np
@@ -68,24 +67,23 @@ def test_ucf(score_fn, dim):
     anomaly = DataLoader(Anomaly_Loader(is_train=0, modality='TWO'), batch_size=1, shuffle=False)
     normal = DataLoader(Normal_Loader(is_train=0, modality='TWO'), batch_size=1, shuffle=False)
     labels, scores = [], []
-    for pair in itertools.zip_longest(anomaly, normal):     # one mixed stream
-        for is_anomaly, data in zip((True, False), pair):
-            if data is None:
-                continue
-            x, gts, frames = data
-            frames = int(frames[0])
-            s = score_fn(x.float().reshape(-1, x.size(-1))[:, :dim])
-            sc, gt = np.zeros(frames), np.zeros(frames)
-            step = np.round(np.linspace(0, frames // 16, 33))
-            for j in range(32):
-                sc[int(step[j]) * 16:int(step[j + 1]) * 16] = s[j % len(s)]
-            if is_anomaly:
-                for k in range(len(gts) // 2):
-                    a, b = int(gts[2 * k]), int(gts[2 * k + 1])
-                    if a >= 0 and b >= 0:
-                        gt[max(0, a - 1):min(b, frames)] = 1
-            labels.append(gt)
-            scores.append(sc)
+    # one stream in a fixed random order: the order does not use labels
+    videos = [(True, v) for v in anomaly] + [(False, v) for v in normal]
+    order = np.random.default_rng(CFG['seed']).permutation(len(videos))
+    for is_anomaly, (x, gts, frames) in (videos[i] for i in order):
+        frames = int(frames[0])
+        s = score_fn(x.float().reshape(-1, x.size(-1))[:, :dim])
+        sc, gt = np.zeros(frames), np.zeros(frames)
+        step = np.round(np.linspace(0, frames // 16, 33))
+        for j in range(32):
+            sc[int(step[j]) * 16:int(step[j + 1]) * 16] = s[j % len(s)]
+        if is_anomaly:
+            for k in range(len(gts) // 2):
+                a, b = int(gts[2 * k]), int(gts[2 * k + 1])
+                if a >= 0 and b >= 0:
+                    gt[max(0, a - 1):min(b, frames)] = 1
+        labels.append(gt)
+        scores.append(sc)
     return np.concatenate(labels), np.concatenate(scores), 'frame'
 
 
