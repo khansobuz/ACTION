@@ -60,7 +60,7 @@ ShanghaiTech (ST) and XD-Violence (XD), using pre-extracted I3D features.
 pip install -r requirements.txt
 ```
 
-Set the data paths in `config.py` (ST, XD) and `dataset1.py` (UCF).
+Set the data paths for all datasets.
 
 ## 🚀 Run
 
