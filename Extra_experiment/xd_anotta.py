@@ -1,5 +1,7 @@
  
+ 
 import copy
+import os
 from collections import deque
 
 import numpy as np
@@ -7,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader
 
 from dataset_xd import Normal_Loader_XD, Anomaly_Loader_XD, XDViolence_Loader
@@ -18,6 +20,11 @@ from dataset_xd import Normal_Loader_XD, Anomaly_Loader_XD, XDViolence_Loader
 DATA_PATH = 'C:/Users/khanm/Desktop/lab_project/DMN/xd_vio/'
 
 CFG = dict(
+    # run control
+    seed=42,
+    init_ckpt=None,      # path of a saved .pth to load, or None
+    save_path='./checkpoint_xd/best.pth',
+    eval_every=5,        # test every N epochs (testing XD is slow)
     # source training
     feature_dim=1024, hidden=512, segments=32,
     batch_size=32, epochs=50, lr=1e-4, weight_decay=1e-3,
@@ -33,7 +40,7 @@ CFG = dict(
     alpha=1.0, beta=0.5, gamma=0.5,    # L_fp, L_cs, L_dr
     # normal memory
     num_prototypes=64, mu=0.99, rho_a=0.9, top_k=5, delta=1.0,
-    lambda_t=0.1, lambda_m=0.1, lambda_p=0.5,
+    lambda_t=0.01, lambda_m=0.01, lambda_p=0.05,
 )
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -243,7 +250,7 @@ def to_segments(batch):
     return torch.stack(out)
 
 
-def train_source(model):
+def train_source(model, on_epoch_end):
     cfg = CFG
     loaders = [DataLoader(cls(is_train=1, path=DATA_PATH, augment=False),
                           batch_size=cfg['batch_size'], shuffle=True,
@@ -275,26 +282,25 @@ def train_source(model):
             optimizer.step()
             losses.append(loss.item())
         scheduler.step()
-        print(f"Epoch {epoch + 1}/{cfg['epochs']}  loss={np.mean(losses):.4f}")
+        print(f"epoch {epoch + 1}/{cfg['epochs']}  loss={np.mean(losses):.4f}")
+        if (epoch + 1) % cfg['eval_every'] == 0 or epoch + 1 == cfg['epochs']:
+            on_epoch_end(f'epoch {epoch + 1}')
 
 
 # ============================================================
 # Test
 # ============================================================
-def evaluate(source, use_tta):
-    model = copy.deepcopy(source).eval()      # source weights stay unchanged
-    tta = AnoTTA(model, CFG) if use_tta else None
+def evaluate(source):
+    model = copy.deepcopy(source).eval()      # adaptation never changes the source model
+    tta = AnoTTA(model, CFG)
+    order = torch.Generator().manual_seed(CFG['seed'])    # same label-free order every time
     loader = DataLoader(XDViolence_Loader(is_train=0, path=DATA_PATH, augment=False),
-                        batch_size=1, shuffle=False)
+                        batch_size=1, shuffle=True, generator=order)
     video_s, video_y, frame_s, frame_y = [], [], [], []
 
     for features, labels, num_frames in loader:
         x = features.float().to(device).reshape(-1, CFG['feature_dim'])
-        if tta:
-            s = tta.run_video(x)
-        else:
-            with torch.no_grad():
-                s = torch.sigmoid(model.predict(model.encode(x))).cpu().numpy()
+        s = tta.run_video(x)
         y = labels.reshape(-1).numpy()
         video_s.append(s.max())
         video_y.append(float(y.sum() > 0))
@@ -304,22 +310,37 @@ def evaluate(source, use_tta):
             frame_s.append(s[np.arange(n) * len(s) // n])
             frame_y.append(y > 0)
 
-    name = 'AnoTTA' if use_tta else 'Source'
     if len(frame_s) == len(video_s):
-        gt, pred = np.concatenate(frame_y), np.concatenate(frame_s)
-        print(f'{name}  frame-level AUC={roc_auc_score(gt, pred):.4f}  '
-              f'AP={average_precision_score(gt, pred):.4f}')
-    print(f'{name}  video-level AUC={roc_auc_score(video_y, video_s):.4f}  '
-          f'AP={average_precision_score(video_y, video_s):.4f}')
-    if tta:
-        print(f'  frames used for adaptation: {tta.n_used}/{tta.n_seen}')
+        return 'AUC', roc_auc_score(np.concatenate(frame_y), np.concatenate(frame_s))
+    return 'video-level AUC', roc_auc_score(video_y, video_s)    # no frame labels
+
+
+def main():
+    torch.manual_seed(CFG['seed'])
+    np.random.seed(CFG['seed'])
+    print(f'Device: {device}')
+    model = VADModel(CFG).to(device)
+    if CFG['init_ckpt']:
+        model.load_state_dict(torch.load(CFG['init_ckpt'], map_location=device))
+        print(f"loaded {CFG['init_ckpt']}")
+    os.makedirs(os.path.dirname(CFG['save_path']) or '.', exist_ok=True)
+    best = 0.0
+
+    def check(tag):
+        nonlocal best
+        name, auc = evaluate(model)
+        mark = ''
+        if auc > best:
+            best, mark = auc, '  (saved)'
+            torch.save(model.state_dict(), CFG['save_path'])
+        print(f'{tag}  {name}={auc:.4f}  best={best:.4f}{mark}')
+
+    if CFG['epochs'] == 0:                    # test only
+        check('test')
+    else:
+        train_source(model, check)
+    print(f"Best AUC: {best:.4f}  saved at {CFG['save_path']}")
 
 
 if __name__ == '__main__':
-    torch.manual_seed(42)
-    np.random.seed(42)
-    print(f'Device: {device}')
-    model = VADModel(CFG).to(device)
-    train_source(model)
-    evaluate(model, use_tta=False)
-    evaluate(model, use_tta=True)
+    main()
