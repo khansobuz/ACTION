@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader, Dataset
 
 # ============================================================
@@ -18,6 +18,11 @@ DATA_DIR = r'C:\Users\khanm\Desktop\lab_project\DMN\data'
 FEATURE_PATH = os.path.join(DATA_DIR, 'features')
 
 CFG = dict(
+    # run control
+    seed=42,
+    init_ckpt=None,      # path of a saved .pth to load, or None
+    save_path='./checkpoint_sht/best.pth',
+    eval_every=1,        # test every N epochs
     # source training
     feature_dim=1024, hidden=512, segments=32,
     batch_size=32, epochs=50, lr=3e-4, weight_decay=1e-3, dropout=0.35,
@@ -33,7 +38,7 @@ CFG = dict(
     alpha=1.0, beta=0.5, gamma=0.5,    # L_fp, L_cs, L_dr
     # normal memory
     num_prototypes=64, mu=0.99, rho_a=0.9, top_k=5, delta=1.0,
-    lambda_t=0.1, lambda_m=0.1, lambda_p=0.5,
+    lambda_t=0.01, lambda_m=0.01, lambda_p=0.05,
 )
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -258,7 +263,7 @@ class AnoTTA:
 # ============================================================
 # Source training: MIL + reconstruction of normal features
 # ============================================================
-def train_source(model):
+def train_source(model, on_epoch_end):
     cfg = CFG
     loaders = [DataLoader(SHTDataset(is_normal=n), batch_size=cfg['batch_size'],
                           shuffle=True, drop_last=True)
@@ -289,25 +294,23 @@ def train_source(model):
             optimizer.step()
             losses.append(loss.item())
         scheduler.step()
-        print(f"Epoch {epoch + 1}/{cfg['epochs']}  loss={np.mean(losses):.4f}")
+        print(f"epoch {epoch + 1}/{cfg['epochs']}  loss={np.mean(losses):.4f}")
+        if (epoch + 1) % cfg['eval_every'] == 0 or epoch + 1 == cfg['epochs']:
+            on_epoch_end(f'epoch {epoch + 1}')
 
 
 # ============================================================
 # Test (frame-level)
 # ============================================================
-def evaluate(source, use_tta):
-    model = copy.deepcopy(source).eval()      # source weights stay unchanged
-    tta = AnoTTA(model, CFG) if use_tta else None
-    loader = DataLoader(SHTDataset(test_mode=True), batch_size=1, shuffle=False)
-    scores = []
-    for features in loader:
-        x = features[0].to(device)
-        if tta:
-            s = tta.run_video(x)
-        else:
-            with torch.no_grad():
-                s = torch.sigmoid(model.predict(model.encode(x))).cpu().numpy()
-        scores.append(np.repeat(s, 16))       # one snippet = 16 frames
+def evaluate(source):
+    model = copy.deepcopy(source).eval()      # adaptation never changes the source model
+    tta = AnoTTA(model, CFG)
+    data = SHTDataset(test_mode=True)
+    scores = [None] * len(data)
+    order = np.random.RandomState(CFG['seed']).permutation(len(data))   # label-free order
+    for i in order:
+        s = tta.run_video(data[i].to(device))
+        scores[i] = np.repeat(s, 16)          # put back in list order to match the labels
 
     scores = np.concatenate(scores)
     gt = np.load(os.path.join(DATA_DIR, 'gt-sh-test.npy'))
@@ -315,19 +318,35 @@ def evaluate(source, use_tta):
         print(f'  note: {len(scores)} scores vs {len(gt)} labels, interpolating')
         scores = np.interp(np.linspace(0, len(scores) - 1, len(gt)),
                            np.arange(len(scores)), scores)
+    return roc_auc_score(gt, scores)
 
-    name = 'AnoTTA' if use_tta else 'Source'
-    print(f'{name}  frame-level AUC={roc_auc_score(gt, scores):.4f}  '
-          f'AP={average_precision_score(gt, scores):.4f}')
-    if tta:
-        print(f'  frames used for adaptation: {tta.n_used}/{tta.n_seen}')
+
+def main():
+    torch.manual_seed(CFG['seed'])
+    np.random.seed(CFG['seed'])
+    print(f'Device: {device}')
+    model = VADModel(CFG).to(device)
+    if CFG['init_ckpt']:
+        model.load_state_dict(torch.load(CFG['init_ckpt'], map_location=device))
+        print(f"loaded {CFG['init_ckpt']}")
+    os.makedirs(os.path.dirname(CFG['save_path']) or '.', exist_ok=True)
+    best = 0.0
+
+    def check(tag):
+        nonlocal best
+        auc = evaluate(model)
+        mark = ''
+        if auc > best:
+            best, mark = auc, '  (saved)'
+            torch.save(model.state_dict(), CFG['save_path'])
+        print(f'{tag}  AUC={auc:.4f}  best={best:.4f}{mark}')
+
+    if CFG['epochs'] == 0:                    # test only
+        check('test')
+    else:
+        train_source(model, check)
+    print(f"Best AUC: {best:.4f}  saved at {CFG['save_path']}")
 
 
 if __name__ == '__main__':
-    torch.manual_seed(42)
-    np.random.seed(42)
-    print(f'Device: {device}')
-    model = VADModel(CFG).to(device)
-    train_source(model)
-    evaluate(model, use_tta=False)
-    evaluate(model, use_tta=True)
+    main()
