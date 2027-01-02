@@ -121,9 +121,7 @@ def process_feat(feat, length):
     return new_feat
 
 
-# =============================================================================
-# DualMemoryNetwork — unchanged
-# =============================================================================
+
 class DualMemoryNetwork(nn.Module):
     def __init__(self, input_size, memory_size=256):
         super().__init__()
@@ -143,9 +141,6 @@ class DualMemoryNetwork(nn.Module):
         return ps, ss, anomaly_score
 
 
-# =============================================================================
-# MambaBlock — unchanged
-# =============================================================================
 class MambaBlock(nn.Module):
     def __init__(self, input_size, hidden_size, d_state=32, d_conv=4, dropout=0.35):
         super().__init__()
@@ -182,9 +177,7 @@ class MambaBlock(nn.Module):
         return self.out_proj(y) + residual
 
 
-# =============================================================================
-# AnomalyGate — percentile-based tau, estimated per test video, TTA-only
-# =============================================================================
+
 class AnomalyGate(nn.Module):
     def __init__(self, lam=2.0, eta=1.0, warmup_frames=16, percentile=70):
         super().__init__()
@@ -225,9 +218,7 @@ class AnomalyGate(nn.Module):
         return s_t, g_t, alpha_t
 
 
-# =============================================================================
-# TemporalAnchor — TTA-only
-# =============================================================================
+
 class TemporalAnchor(nn.Module):
     def __init__(self, rho=0.99, alpha=1.0, beta=0.5, gamma=0.5, window_size=16):
         super().__init__()
@@ -270,9 +261,6 @@ class TemporalAnchor(nn.Module):
         return loss
 
 
-# =============================================================================
-# ProtoVault — TTA-only
-# =============================================================================
 class ProtoVault(nn.Module):
     def __init__(self, feat_dim=1024, K=64, mu=0.9, rho_a=0.99,
                  delta=1.0, alpha_p=1.0, alpha_r=0.5):
@@ -325,10 +313,7 @@ class ProtoVault(nn.Module):
         return self.alpha_p * L_pull + self.alpha_r * L_push
 
 
-# =============================================================================
-# Aggregate — backbone only (conv + mamba + memory + recon). Pretrain-only
-# forward; TTA reuses these same submodules directly via encode_step().
-# =============================================================================
+
 class Aggregate(nn.Module):
     def __init__(self, len_feature):
         super().__init__()
@@ -365,9 +350,6 @@ class Aggregate(nn.Module):
         return out, anomaly_score, recon
 
 
-# =============================================================================
-# Model — pretrain-only. Unpacks 8 values (original DMN interface).
-# =============================================================================
 class Model(nn.Module):
     def __init__(self, n_features, batch_size):
         super().__init__()
@@ -446,9 +428,6 @@ class Model(nn.Module):
                 anomaly_score, recon)
 
 
-# =============================================================================
-# CombinedLoss — unchanged, pretrain-only
-# =============================================================================
 class CombinedLoss(nn.Module):
     def __init__(self, margin=20.0, alpha=0.8, beta=0.005, gamma=0.6):
         super().__init__()
@@ -491,9 +470,7 @@ class CombinedLoss(nn.Module):
         return total_loss, loss_bce.item(), loss_contrastive.item(), loss_anomaly.item(), loss_recon.item()
 
 
-# =============================================================================
-# ReplayBuffer — unchanged, pretrain-only
-# =============================================================================
+
 class ReplayBuffer:
     def __init__(self, capacity=1000):
         self.capacity = capacity
@@ -523,9 +500,7 @@ class ReplayBuffer:
         return inputs, labels
 
 
-# =============================================================================
-# PHASE A — supervised pretraining loop (offline). NOT TTA.
-# =============================================================================
+
 def pretrain(model, train_nloader, train_aloader, optimizer, scheduler,
              replay_buffer, warmup_epochs, device):
 
@@ -625,9 +600,7 @@ def test_pretrain(dataloader, model, device, epoch):
     return avg_auc
 
 
-# =============================================================================
-# PHASE B — real online Test-Time Adaptation (ACTION)
-# =============================================================================
+
 @torch.no_grad()
 def update_ema(model, ema_model, decay):
     for pe, pt in zip(ema_model.parameters(), model.parameters()):
