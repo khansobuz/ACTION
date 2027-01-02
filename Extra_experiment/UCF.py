@@ -1,33 +1,4 @@
 """
-ucf.py — UCF-Crime: Source Pretraining + Real Online Test-Time Adaptation (ACTION)
-====================================================================================
-Two clearly separated phases:
-
-  PHASE A — Source pretraining (SUPERVISED, offline, as before)
-      Trains the backbone on labeled UCF train data with the MIL objective.
-      This is normal supervised training -- NOT TTA -- and its only job is to
-      produce a frozen source checkpoint. AnomalyGate / TemporalAnchor /
-      ProtoVault are NOT used here; they belong only to test-time adaptation.
-
-  PHASE B — Online Test-Time Adaptation (ACTION, matches the paper)
-      Loads the frozen source checkpoint, then streams the UCF test set
-      ONE SEGMENT AT A TIME (no labels, no epochs). For each step:
-        1. An EMA teacher model provides reconstruction-based anomaly evidence
-           E(x_t; theta_EMA) (frozen, no-grad).
-        2. AnomalyGate computes s_t, g_t (hard gate), alpha_t (soft weight).
-           tau is estimated as a percentile of the first N warm-up frames'
-           scores per video (NOT a fixed constant).
-        3. TemporalAnchor + ProtoVault give L_temp / L_mem, gated by g_t.
-        4. A self-supervised reconstruction loss L_rec (no labels) drives
-           adaptation.
-        5. Gradients are computed, then EXPLICITLY MASKED by g_t * alpha_t
-           before optimizer.step() -- this is the line that was missing
-           before and is the actual mechanism the paper describes:
-               theta <- theta - g_t * alpha_t * grad
-        6. The EMA teacher is updated after each step.
-      Predictions p_t are logged purely for evaluation (AUC) and never fed
-      back into the loss.
-
 Usage:
     python ucf.py --phase pretrain            # Phase A: produces ./checkpoint/ckpt.pth
     python ucf.py --phase tta                  # Phase B: loads ckpt.pth, runs online TTA + AUC
@@ -59,9 +30,7 @@ args = parser.parse_args()
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
-# =============================================================================
-# AnomalyGate — percentile-based tau, estimated per test video from warm-up
-# =============================================================================
+
 class AnomalyGate(nn.Module):
     def __init__(self, lam=2.0, eta=1.0, warmup_frames=32, percentile=70):
         super().__init__()
@@ -107,9 +76,7 @@ class AnomalyGate(nn.Module):
         return s_t, g_t, alpha_t
 
 
-# =============================================================================
-# TemporalAnchor — L_fp is now gated by g_t * g_{t-1} as in the paper
-# =============================================================================
+
 class TemporalAnchor(nn.Module):
     def __init__(self, rho=0.99, alpha=1.0, beta=0.5, gamma=0.5, window_size=16):
         super().__init__()
@@ -155,9 +122,7 @@ class TemporalAnchor(nn.Module):
         return loss
 
 
-# =============================================================================
-# ProtoVault — unchanged logic, plus reset() for per-video scene adaptation
-# =============================================================================
+
 class ProtoVault(nn.Module):
     def __init__(self, feat_dim=2048, K=64, mu=0.9, rho_a=0.99,
                  delta=1.0, alpha_p=1.0, alpha_r=0.5):
@@ -210,9 +175,7 @@ class ProtoVault(nn.Module):
         return self.alpha_p * L_pull + self.alpha_r * L_push
 
 
-# =============================================================================
-# MambaBlock — unchanged
-# =============================================================================
+
 class MambaBlock(nn.Module):
     def __init__(self, input_size, hidden_size, d_state=32, d_conv=4, dropout=0.25):
         super().__init__()
@@ -248,10 +211,7 @@ class MambaBlock(nn.Module):
         return self.out_proj(y)
 
 
-# =============================================================================
-# VAD_Model — backbone + reconstruction decoder (needed for self-supervised
-# L_rec and for EMA-based anomaly evidence E(x_t; theta_EMA) at test time)
-# =============================================================================
+
 class VAD_Model(nn.Module):
     def __init__(self, input_size=2048, num_classes=1):
         super().__init__()
@@ -342,9 +302,7 @@ def pretrain(model, normal_loader, anomaly_loader, optimizer, device, epochs):
     print(f'[pretrain] saved source checkpoint -> {args.ckpt}')
 
 
-# =============================================================================
-# PHASE B — real online Test-Time Adaptation (ACTION)
-# =============================================================================
+
 @torch.no_grad()
 def update_ema(model, ema_model, decay):
     for pe, pt in zip(ema_model.parameters(), model.parameters()):
