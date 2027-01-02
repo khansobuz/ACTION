@@ -13,8 +13,6 @@ from sklearn.metrics import roc_auc_score, average_precision_score
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, THIS_DIR)
 
-# ── import ucf.py / st.py / xd.py as modules WITHOUT letting their own
-#    argparse blow up on THIS script's command-line args ────────────────────
 _orig_argv = sys.argv
 sys.argv = [sys.argv[0]]
 import UCF as ucf_mod
@@ -179,9 +177,7 @@ class LinearAdapter(nn.Module):
         return self.norm(self.proj(x))
 
 
-# =============================================================================
-# Checkpoint loading — reuses each module's own Model class
-# =============================================================================
+
 def load_ucf_model():
     model = ucf_mod.VAD_Model(input_size=UCF_DIM).to(DEVICE)
     raw = torch.load(ucf_mod.args.ckpt, map_location=DEVICE, weights_only=False)
@@ -211,10 +207,7 @@ def load_xd_model():
     return model
 
 
-# =============================================================================
-# Per-source-architecture single adaptation step (one segment, or one whole
-# video for the xd source). Returns (z_t, p_t, adapt_loss, ema_evidence).
-# =============================================================================
+
 def ucf_step(model_live, model_ema, x_src):
     """x_src: (1, src_dim) -- one segment, already adapter-projected."""
     with torch.no_grad():
@@ -304,9 +297,7 @@ def build_gate_temporal_proto(kind):
     return gate, temporal, proto
 
 
-# =============================================================================
-# Target-dataset streaming loops (reuse each target's own dataset/loader code)
-# =============================================================================
+
 def fix_auc(auc):
     """Cross-domain scores can legitimately come out with inverted polarity
     (nothing forces 'higher score = anomaly' to hold once you cross domains
