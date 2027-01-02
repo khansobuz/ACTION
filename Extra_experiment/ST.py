@@ -1,29 +1,4 @@
 """
-st.py — ShanghaiTech: Source Pretraining + Real Online Test-Time Adaptation (ACTION)
-====================================================================================
-Same two-phase structure as ucf.py:
-
-  PHASE A — Source pretraining (SUPERVISED, offline)
-      Trains the Aggregate/Model backbone on labeled SHT train data with the
-      original BCE + contrastive + anomaly-margin + reconstruction losses.
-      AnomalyGate / TemporalAnchor / ProtoVault are NOT used here -- they are
-      test-time-only mechanisms and must not leak into supervised training.
-
-  PHASE B — Online Test-Time Adaptation (ACTION)
-      Loads the frozen source checkpoint, then streams each test video ONE
-      SEGMENT AT A TIME (10 crops per segment, no labels, no epochs):
-        1. EMA teacher model (frozen, no-grad) gives reconstruction-based
-           anomaly evidence E(x_t; theta_EMA).
-        2. AnomalyGate computes s_t / g_t / alpha_t, with tau estimated as a
-           percentile of the first N warm-up segments of THIS video.
-        3. TemporalAnchor + ProtoVault give L_temp / L_mem, gated by g_t.
-        4. Self-supervised reconstruction loss L_rec drives adaptation
-           (no labels anywhere in this phase).
-        5. Gradients are masked by g_t * alpha_t before optimizer.step():
-               theta <- theta - g_t * alpha_t * grad
-        6. EMA teacher updated after every step.
-      Predictions are logged only for AUC evaluation, never fed back into loss.
-
 Usage:
     python st.py --phase pretrain
     python st.py --phase tta
