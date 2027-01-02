@@ -1,36 +1,4 @@
 """
-xd.py — XD-Violence: Source Pretraining + Real Online Test-Time Adaptation (ACTION)
-====================================================================================
-Same two-phase convention as ucf.py / st.py.
-
-  PHASE A — Source pretraining (SUPERVISED, offline)
-      Trains MILClassifier on labeled XD train data (BCE + a temporal
-      consistency auxiliary term). SceneAdaptiveMemoryBank and AnomalyGate
-      are NOT used here -- they are test-time-only mechanisms.
-
-  PHASE B — Online Test-Time Adaptation (ACTION)
-      Loads the frozen source checkpoint, then streams the test set ONE
-      VIDEO AT A TIME, in order, with no labels:
-        1. An EMA teacher model (frozen, no-grad) scores each video --
-           this is the anomaly evidence used for gating, decoupled from
-           the live model being optimized (avoids self-reinforcing drift
-           that a live-model-only entropy signal would risk).
-        2. AnomalyGate computes s_t / g_t / alpha_t. tau is estimated as a
-           percentile of the first N warm-up videos' EMA scores (NOT a
-           fixed constant like the old ANOMALY_THRESHOLD=0.5).
-        3. Live model computes entropy-minimization loss (self-supervised,
-           standard TTA objective) + temporal consistency + memory-bank
-           anchor loss on its OWN forward pass.
-        4. Gradients are computed, then explicitly MASKED by g_t * alpha_t
-           before optimizer.step() -- previously the code only did a hard
-           skip/no-skip; now it's the full confidence-weighted rule:
-               theta <- theta - g_t * alpha_t * grad
-        5. EMA teacher updated after every video. Memory bank persists and
-           evolves continuously across the stream (this is the intended
-           "scene-adaptive" behavior for a continuous unlabeled stream).
-      Predictions are logged only for AUC/AP evaluation, never fed back
-      into the loss.
-
 Usage:
     python xd.py --phase pretrain
     python xd.py --phase tta
@@ -124,9 +92,7 @@ class SceneAdaptiveMemoryBank(nn.Module):
         return (1.0 - normality_score).mean()
 
 
-# ============================================================
-# Temporal consistency — usable both as a training aux loss and TTA loss
-# ============================================================
+
 def temporal_consistency_loss(all_features):
     if all_features.size(1) < 2:
         return torch.tensor(0., device=all_features.device)
@@ -141,9 +107,7 @@ def temporal_consistency_loss(all_features):
     return consistency
 
 
-# ============================================================
-# MambaBlock — unchanged
-# ============================================================
+
 class MambaBlock(nn.Module):
     def __init__(self, d_model, d_state=8, expand=1.5):
         super().__init__()
@@ -162,9 +126,7 @@ class MambaBlock(nn.Module):
         return self.out_proj(x_conv)
 
 
-# ============================================================
-# CBAM — unchanged
-# ============================================================
+
 class ChannelAttention(nn.Module):
     def __init__(self, channels, reduction=8):
         super().__init__()
@@ -210,8 +172,7 @@ class CBAM(nn.Module):
         return self.spatial_attention(x)
 
 
-# ============================================================
-# ReplayBuffer — pretrain-only, unchanged
+
 # ============================================================
 class ReplayBuffer:
     def __init__(self, capacity=500):
@@ -241,10 +202,7 @@ class ReplayBuffer:
         return len(self.buffer)
 
 
-# ============================================================
-# MILClassifier — memory bank kept as a submodule but never touched
-# during pretraining forward; only used explicitly in the TTA loop.
-# ============================================================
+
 class MILClassifier(nn.Module):
     def __init__(self, input_dim=1024, use_cbam=True, bank_size=256):
         super().__init__()
@@ -281,10 +239,7 @@ class MILClassifier(nn.Module):
         return output, attention_weights, all_features, weighted_features
 
 
-# ============================================================
-# AnomalyGate — TTA-only. tau estimated as a percentile of the first
-# `warmup_videos` EMA-teacher scores, replacing the fixed threshold.
-# ============================================================
+
 class AnomalyGate:
     def __init__(self, lam=2.0, eta=1.0, warmup_videos=20, percentile=70):
         self.lam, self.eta = lam, eta
@@ -314,9 +269,7 @@ class AnomalyGate:
         return s_t, g_t, alpha_t
 
 
-# ============================================================
-# custom_collate_fn — unchanged
-# ============================================================
+
 def custom_collate_fn(batch):
     max_len = max([item.shape[0] for item in batch])
     feat_dim = batch[0].shape[1]
@@ -331,9 +284,7 @@ def custom_collate_fn(batch):
     return torch.stack(padded_batch)
 
 
-# ============================================================
-# PHASE A — supervised pretraining. NOT TTA. Memory bank / gate unused.
-# ============================================================
+
 def train_epoch(model, normal_loader, anomaly_loader, optimizer, device,
                 replay_buffer_normal=None, replay_buffer_anomaly=None, use_replay=False):
     model.train()
@@ -399,9 +350,7 @@ def train_epoch(model, normal_loader, anomaly_loader, optimizer, device,
     return total_loss / num_batches
 
 
-# ============================================================
-# PHASE B — real online Test-Time Adaptation
-# ============================================================
+
 @torch.no_grad()
 def update_ema(model, ema_model, decay):
     for pe, pt in zip(ema_model.parameters(), model.parameters()):
@@ -496,9 +445,7 @@ def run_tta(model, test_loader, device):
     return final_auc, final_ap
 
 
-# ============================================================
-# main
-# ============================================================
+
 if __name__ == '__main__':
     torch.manual_seed(42)
     os.makedirs(args.save_dir, exist_ok=True)
